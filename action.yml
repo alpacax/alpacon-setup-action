@@ -52,6 +52,8 @@ runs:
           || fail "Could not install the Alpacon signing key to $keyring"
         echo "deb [signed-by=$keyring] $repo_url/ any main" | sudo tee "$source_list" > /dev/null \
           || fail "Could not write $source_list"
+        # Without a cached list, a failed refresh can't lead to installing from an old one.
+        sudo rm -f /var/lib/apt/lists/packages.alpacax.com_apt_cli_*
         sudo apt-get "${apt_options[@]}" update \
           || fail "Could not refresh the Alpacon package index from packages.alpacax.com"
         sudo apt-get "${apt_options[@]}" install -y alpacon \
