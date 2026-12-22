@@ -30,10 +30,14 @@ runs:
 
         # Use only the Alpacon source, so another repository's outage can't fail this step.
         # The package has no dependencies to resolve from other sources.
+        # A runner's default release would hide the only suite in this source.
+        # Older APT versions ignore Error-Mode, but reject --error-on.
         apt_options=(
           -o "Dir::Etc::sourcelist=$source_list"
           -o Dir::Etc::sourceparts=-
           -o APT::Get::List-Cleanup=0
+          -o APT::Default-Release=
+          -o APT::Update::Error-Mode=any
         )
 
         echo "🔧 Alpacon CLI not found. Installing..."
@@ -48,7 +52,7 @@ runs:
           || fail "Could not install the Alpacon signing key to $keyring"
         echo "deb [signed-by=$keyring] $repo_url/ any main" | sudo tee "$source_list" > /dev/null \
           || fail "Could not write $source_list"
-        sudo apt-get "${apt_options[@]}" --error-on=any update \
+        sudo apt-get "${apt_options[@]}" update \
           || fail "Could not refresh the Alpacon package index from packages.alpacax.com"
         sudo apt-get "${apt_options[@]}" install -y alpacon \
           || fail "Could not install the alpacon package"
