@@ -18,6 +18,10 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v6
 
+      - name: Add an unreachable repository (simulate an unrelated outage)
+        run: echo 'deb [trusted=yes] https://packages.invalid/ any main' | sudo tee /etc/apt/sources.list.d/unreachable.list
+        shell: bash
+
       - name: Test Alpacon CLI Installation
         uses: ./
 
@@ -40,18 +44,55 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v6
 
-      - name: Pre-install Alpacon CLI (simulate already installed)
-        run: |
-          set -e
-          curl -sS https://packagecloud.io/install/repositories/alpacax/alpacon/script.deb.sh?any=true | sudo bash
-          sudo apt-get -y install alpacon
+      - name: Pre-install Alpacon CLI
+        uses: ./
+
+      - name: Remove the package source (to detect a second installation)
+        run: sudo rm /etc/apt/sources.list.d/alpacon.list
         shell: bash
 
       - name: Test Setup Action with Pre-installed CLI
         uses: ./
 
-      - name: Verify CLI Still Works
+      - name: Verify the installation was skipped and CLI still works
         run: |
           set -e
+          test ! -e /etc/apt/sources.list.d/alpacon.list
           alpacon --help
+        shell: bash
+
+  test-bad-checksum:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Replace curl with one that downloads a wrong key
+        run: |
+          set -e
+          mkdir "$RUNNER_TEMP/fake-bin"
+          cat > "$RUNNER_TEMP/fake-bin/curl" <<'EOF'
+          #!/bin/bash
+          while [ "$1" != "-o" ]; do shift; done
+          echo "wrong key" > "$2"
+          EOF
+          chmod +x "$RUNNER_TEMP/fake-bin/curl"
+          echo "$RUNNER_TEMP/fake-bin" >> "$GITHUB_PATH"
+        shell: bash
+
+      - name: Run Setup Action
+        id: setup
+        uses: ./
+        continue-on-error: true
+
+      - name: Verify the step failed before changing the runner
+        run: |
+          set -e
+          test "$OUTCOME" = failure
+          test ! -e /usr/share/keyrings/alpacon-archive-keyring.gpg
+          test ! -e /etc/apt/sources.list.d/alpacon.list
+          ! command -v alpacon
+        env:
+          OUTCOME: ${{ steps.setup.outcome }}
         shell: bash

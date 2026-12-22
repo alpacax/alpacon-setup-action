@@ -39,14 +39,17 @@ This action requires no inputs.
 
 ## Supported runners
 
-- `ubuntu-latest` (and other Ubuntu-based runners)
+- `ubuntu-latest` (and other Ubuntu- or Debian-based runners with `apt-get`, `curl` and `sudo`)
+
+The runner needs HTTPS access to `packages.alpacax.com`. The action checks the repository's signing key against a pinned SHA-256 checksum before it installs the CLI, and any failure stops the step.
 
 ## Troubleshooting
 
 | Problem | Cause | Fix |
 |---------|-------|-----|
 | `alpacon: command not found` | Installation failed or PATH issue | Check runner is Ubuntu-based; re-run the workflow |
-| `apt-get` errors | Network or repository issue | Check GitHub Actions runner has internet access |
+| `Could not download the Alpacon signing key` or `Could not refresh the Alpacon package index` | The runner can't reach the package repository | Allow HTTPS access to `packages.alpacax.com` |
+| `The Alpacon signing key does not match its expected SHA-256 checksum` | A proxy changed the download, or the action version is out of date | Check that no proxy rewrites the response, and use `alpacax/alpacon-setup-action@v1` |
 | Action passes but CLI missing | Step ordering issue | Ensure setup action runs before other Alpacon actions |
 
 ## Related actions

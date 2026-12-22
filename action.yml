@@ -11,15 +11,47 @@ runs:
   steps:
     - name: Install Alpacon CLI
       run: |
-        set -e
-        if ! command -v alpacon &> /dev/null
-        then
-          echo "🔧 Alpacon CLI not found. Installing..."
-          curl -sS https://packagecloud.io/install/repositories/alpacax/alpacon/script.deb.sh?any=true | sudo bash
-          sudo apt-get update
-          sudo apt-get -y install alpacon
-          echo "✅ Alpacon CLI installed successfully"
-        else
+        set -euo pipefail
+
+        fail() {
+          echo "::error::$1"
+          exit 1
+        }
+
+        if command -v alpacon > /dev/null 2>&1; then
           echo "✅ Alpacon CLI is already installed"
+          exit 0
         fi
+
+        repo_url=https://packages.alpacax.com/apt/cli
+        key_sha256=778f4fee24a9e4e4b3a0aee700d1fdd278b022d725afb727bb15d49dae9d1535
+        keyring=/usr/share/keyrings/alpacon-archive-keyring.gpg
+        source_list=/etc/apt/sources.list.d/alpacon.list
+
+        # Use only the Alpacon source, so another repository's outage can't fail this step.
+        # The package has no dependencies to resolve from other sources.
+        apt_options=(
+          -o "Dir::Etc::sourcelist=$source_list"
+          -o Dir::Etc::sourceparts=-
+          -o APT::Get::List-Cleanup=0
+        )
+
+        echo "🔧 Alpacon CLI not found. Installing..."
+        key=$(mktemp) || fail "Could not create a temporary file for the Alpacon signing key"
+        trap 'rm -f "$key"' EXIT
+
+        curl -fsSL --proto '=https' --proto-redir '=https' --tlsv1.2 "$repo_url/alpacon-archive-keyring.gpg" -o "$key" \
+          || fail "Could not download the Alpacon signing key from packages.alpacax.com"
+        echo "$key_sha256  $key" | sha256sum -c - > /dev/null \
+          || fail "The Alpacon signing key does not match its expected SHA-256 checksum"
+        sudo install -D -m 0644 "$key" "$keyring" \
+          || fail "Could not install the Alpacon signing key to $keyring"
+        echo "deb [signed-by=$keyring] $repo_url/ any main" | sudo tee "$source_list" > /dev/null \
+          || fail "Could not write $source_list"
+        sudo apt-get "${apt_options[@]}" --error-on=any update \
+          || fail "Could not refresh the Alpacon package index from packages.alpacax.com"
+        sudo apt-get "${apt_options[@]}" install -y alpacon \
+          || fail "Could not install the alpacon package"
+
+        echo "✅ Alpacon CLI installed successfully"
       shell: bash
