@@ -53,5 +53,9 @@ runs:
         sudo apt-get "${apt_options[@]}" install -y alpacon \
           || fail "Could not install the alpacon package"
 
+        # Later steps may install other packages without refreshing the index themselves.
+        sudo apt-get update \
+          || echo "::warning::Could not refresh the runner's other package lists"
+
         echo "✅ Alpacon CLI installed successfully"
       shell: bash
